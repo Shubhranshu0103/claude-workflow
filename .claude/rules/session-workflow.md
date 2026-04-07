@@ -43,7 +43,9 @@ Before doing any work, read these files in order:
 <Content>
 ```
 
-Event types: `Plan created`, `Plan revised`, `Checkpoint`, `Commit`, `Plan abandoned`, `Bug discovered`, `Decision`, `Question resolved`
+Event types: `Plan created`, `Plan revised`, `Checkpoint`, `Commit`,
+`Plan abandoned`, `Bug discovered`, `Decision`, `Question resolved`,
+`Ralph loop started`, `Ralph loop completed`, `Ralph loop blocked`
 
 ### Rules
 
@@ -55,6 +57,64 @@ Event types: `Plan created`, `Plan revised`, `Checkpoint`, `Commit`, `Plan aband
 - The session log is for your own use across context clears. Write it
   the way you would want to read it when resuming cold
 
+## Ralph loop execution
+
+When executing a plan via `/ralph`, the loop runs autonomously. During
+a Ralph loop, follow these additional rules:
+
+### Commit discipline
+
+Each plan step gets its own commit with this message format:
+`[<spec-slug>] step <N>: <short description>`
+
+This makes it easy to trace which commits belong to which plan step
+and allows reverting individual steps cleanly.
+
+### Backpressure first
+
+After implementing each step, run ALL backpressure checks (tests, types,
+lint, build) before moving to the next step. Fix failures in the current
+step before proceeding. Do not accumulate broken steps.
+
+### Progress logging during Ralph
+
+After each successful step (backpressure passes + committed), append
+to the session log:
+
+```
+## Commit (<YYYY-MM-DD HH:MM>) — step N: <description>
+```
+
+### When Ralph completes
+
+After outputting the completion promise, append:
+
+```
+## Ralph loop completed (<YYYY-MM-DD HH:MM>)
+
+Plan: <plan number>
+Steps completed: <list>
+Total commits: <N>
+All backpressure passing: yes/no
+```
+
+### When Ralph gets stuck
+
+If blocked after multiple iterations on the same step, append:
+
+```
+## Ralph loop blocked (<YYYY-MM-DD HH:MM>)
+
+Blocked on: step <N> — <description>
+Attempts: <N iterations spent>
+Tried: <what approaches were attempted>
+Suggestion: <what might unblock this>
+```
+
+Then output the blocked promise so the loop exits. The user can review
+the session log, make a decision, and either revise the plan with `/plan`
+or resume with `/ralph`.
+
 ## File structure
 
 ```
@@ -62,6 +122,7 @@ _specs/<slug>.md                    Spec: what and why
 _plans/<slug>/001-initial.md        Plans: how (versioned)
 _plans/<slug>/002-<revision>.md
 _sessions/<slug>.md                 Session log: running narrative
+_ralph/<slug>.md                    Assembled Ralph prompt (generated)
 ```
 
 ## Spec relationships
